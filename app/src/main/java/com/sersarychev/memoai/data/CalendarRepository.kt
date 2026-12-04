@@ -1,6 +1,8 @@
 package com.sersarychev.memoai.data
 
 import android.Manifest
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
@@ -21,6 +23,12 @@ data class CalendarEvent(
     val location: String?
 )
 
+data class WritableCalendar(
+    val id: Long,
+    val name: String,
+    val accountName: String
+)
+
 class CalendarRepository(private val context: Context) {
 
     fun hasReadPermission(): Boolean =
@@ -28,6 +36,90 @@ class CalendarRepository(private val context: Context) {
             context,
             Manifest.permission.READ_CALENDAR
         ) == PackageManager.PERMISSION_GRANTED
+
+    fun hasWritePermission(): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.WRITE_CALENDAR
+        ) == PackageManager.PERMISSION_GRANTED
+
+    fun createEvent(title: String, start: Long, durationMinutes: Long = 60): CalendarEvent? {
+        if (!hasWritePermission()) return null
+        val calendar = writableCalendars().firstOrNull() ?: return null
+        val end = start + durationMinutes.coerceIn(15, 480) * 60_000L
+        return try {
+            val values = ContentValues().apply {
+                put(CalendarContract.Events.CALENDAR_ID, calendar.id)
+                put(CalendarContract.Events.TITLE, title)
+                put(CalendarContract.Events.DTSTART, start)
+                put(CalendarContract.Events.DTEND, end)
+                put(
+                    CalendarContract.Events.EVENT_TIMEZONE,
+                    ZoneId.systemDefault().id
+                )
+                put(CalendarContract.Events.ALL_DAY, 0)
+            }
+            val uri = context.contentResolver.insert(
+                CalendarContract.Events.CONTENT_URI,
+                values
+            ) ?: return null
+            CalendarEvent(
+                id = ContentUris.parseId(uri),
+                title = title,
+                start = start,
+                end = end,
+                allDay = false,
+                calendarName = calendar.name,
+                location = null
+            )
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Нет доступа на запись в календарь", e)
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "Не удалось создать событие", e)
+            null
+        }
+    }
+
+    fun writableCalendars(): List<WritableCalendar> {
+        if (!hasWritePermission()) return emptyList()
+        val result = ArrayList<WritableCalendar>()
+        val projection = arrayOf(
+            CalendarContract.Calendars._ID,
+            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Calendars.ACCOUNT_NAME,
+            CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL
+        )
+        val selection = "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ?"
+        val args = arrayOf(
+            CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()
+        )
+        try {
+            context.contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                projection,
+                selection,
+                args,
+                null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    result.add(
+                        WritableCalendar(
+                            id = cursor.getLong(0),
+                            name = cursor.getString(1).orEmpty().ifBlank { "Календарь" },
+                            accountName = cursor.getString(2).orEmpty()
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Не удалось получить календари", e)
+        }
+        return result.sortedByDescending { calendar ->
+            calendar.accountName.contains("google", ignoreCase = true) ||
+                calendar.accountName.contains("gmail", ignoreCase = true)
+        }
+    }
 
     fun todayEvents(): List<CalendarEvent> {
         val zone = ZoneId.systemDefault()

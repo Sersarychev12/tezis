@@ -24,6 +24,19 @@ class MainActivity : ComponentActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
         }
+        if (checkSelfPermission(Manifest.permission.READ_CALENDAR) !=
+            PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.WRITE_CALENDAR) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(
+                    Manifest.permission.READ_CALENDAR,
+                    Manifest.permission.WRITE_CALENDAR
+                ),
+                43
+            )
+        }
         val store = ProviderStore(this)
         DigestScheduler.schedule(this, store.digestHour(), store.digestMinute())
         setContent {

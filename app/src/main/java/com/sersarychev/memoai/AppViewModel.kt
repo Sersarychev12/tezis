@@ -305,6 +305,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 "Записал заметку «${action.title}»."
             }
 
+            is AssistantAction.CalendarEvent -> {
+                val created = calendarRepo.createEvent(
+                    action.title,
+                    action.at,
+                    action.durationMinutes
+                )
+                _calendarEvents.value = calendarEvents()
+                if (created == null) {
+                    "Не удалось создать событие. Разрешите доступ к календарю в настройках телефона."
+                } else {
+                    "Создал событие «${created.title}» ${formatDateTime(created.start)} — " +
+                        "${formatDateTime(created.end)} в календаре «${created.calendarName}»."
+                }
+            }
+
             is AssistantAction.Invalid -> action.message
         }
     }
@@ -315,8 +330,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         sb.appendLine("Ты персональный помощник в приложении «Тезис». Отвечай по-русски, кратко и по делу.")
         sb.appendLine("Сейчас: ${format.format(Date())}.")
         sb.appendLine(
-            "У тебя нет прямого доступа к календарю телефона: напоминания и заметки " +
-                "создаются командами «напомни …» и «запиши …»."
+            "Ты персональный помощник в приложении «Тезис». Напоминания, заметки и " +
+                "события календаря создаются командами «напомни …», «запиши …» и " +
+                "«поставь встречу …»."
         )
         val reminders = repo.pendingReminders().take(8)
         if (reminders.isNotEmpty()) {
