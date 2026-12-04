@@ -118,7 +118,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
 
-                val history = repo.messages(30)
+                val history = repo.messages(30).filterNot { message ->
+                    message.role == "assistant" &&
+                        (message.content.contains("Memo AI", ignoreCase = true) ||
+                            message.content.contains("мемо", ignoreCase = true))
+                }
                 val apiMessages = listOf(
                     ChatMessage(role = "system", content = buildSystemPrompt())
                 ) + history
@@ -162,7 +166,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun buildSystemPrompt(): String {
         val format = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("ru", "RU"))
         val sb = StringBuilder()
-        sb.appendLine("Ты персональный помощник в приложении Memo AI. Отвечай по-русски, кратко и по делу.")
+        sb.appendLine("Ты персональный помощник в приложении «Тезис». Отвечай по-русски, кратко и по делу.")
         sb.appendLine("Сейчас: ${format.format(Date())}.")
         sb.appendLine(
             "У тебя нет прямого доступа к календарю телефона: напоминания и заметки " +
@@ -178,6 +182,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             sb.appendLine("Последние заметки:")
             notes.forEach { sb.appendLine("- ${it.title}") }
         }
+        sb.appendLine("Приложение называется «Тезис». Используй только это название.")
+        sb.appendLine("В истории сообщений может встречаться старое название — не повторяй его.")
         sb.appendLine("Если спрашивают о делах — используй списки выше.")
         return sb.toString()
     }
@@ -289,7 +295,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun testTts() {
         val result = TtsManager.speak(
             getApplication(),
-            "Привет! Это тест озвучки Memo AI."
+            "Привет! Это тест озвучки «Тезис»."
         )
         Toast.makeText(
             getApplication(),
