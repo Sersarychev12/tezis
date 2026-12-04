@@ -9,6 +9,8 @@ import com.sersarychev.memoai.actions.AssistantAction
 import com.sersarychev.memoai.data.CalendarEvent
 import com.sersarychev.memoai.data.CalendarRepository
 import com.sersarychev.memoai.data.GoogleCalendarRepository
+import com.sersarychev.memoai.data.NewsRepository
+import com.sersarychev.memoai.data.TopicNews
 import com.sersarychev.memoai.data.ChatMessage
 import com.sersarychev.memoai.data.Note
 import com.sersarychev.memoai.data.Provider
@@ -173,6 +175,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 repo.addMessage("user", trimmed)
                 _messages.value = repo.messages()
 
+                if (isNewsRequest(trimmed)) {
+                    val topics = store.newsTopics().toList()
+                    val news = if (topics.isEmpty()) {
+                        emptyList()
+                    } else {
+                        NewsRepository().fetch(topics, perTopic = 4)
+                    }
+                    val answer = formatNews(news)
+                    repo.addMessage("assistant", answer)
+                    _messages.value = repo.messages()
+                    if (store.ttsEnabled()) {
+                        val spoken = news
+                            .flatMap { topic -> topic.items.take(2).map { it.title } }
+                            .joinToString(". ")
+                        speakAnswer(spoken.ifBlank { "Новости получить не удалось." })
+                    }
+                    return@launch
+                }
+
                 val action = if (ActionDetector.shouldTry(trimmed)) {
                     runCatching { ActionDetector.detect(provider, trimmed) }.getOrNull()
                 } else {
@@ -240,6 +261,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
             else -> raw.ifBlank { "Ошибка запроса" }
         }
+    }
+
+    private fun isNewsRequest(text: String): Boolean {
+        val lower = text.lowercase()
+        if (lower.contains("сводк")) return false
+        return lower.contains("новост") ||
+            lower.contains("что нового") ||
+            lower.contains("последние новости") ||
+            lower.contains("news")
+    }
+
+    private fun formatNews(news: List<TopicNews>): String {
+        if (news.isEmpty()) {
+            return "Не удалось получить новости. Проверьте интернет и выбранные темы " +
+                "в настройках."
+        }
+        return buildString {
+            appendLine("Новости по выбранным темам:")
+            news.forEach { topic ->
+                appendLine()
+                appendLine(topic.topic)
+                topic.items.take(4).forEach { item ->
+                    appendLine("• ${item.title} (${item.source})")
+                    appendLine(item.link)
+                }
+            }
+        }.trim()
     }
 
     private fun performAction(action: AssistantAction): String {
