@@ -1,8 +1,0 @@
-<resources>
-    <style name="Theme.MemoAI" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#FFFFFF</item>
-        <item name="android:navigationBarColor">#FFFFFF</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:forceDarkAllowed">false</item>
-    </style>
-</resources>

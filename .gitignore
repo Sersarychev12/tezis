@@ -19,3 +19,5 @@ keystore.properties
 /rh*.png
 /ui*.xml
 /rh*.xml
+/*.png
+/*.xml
