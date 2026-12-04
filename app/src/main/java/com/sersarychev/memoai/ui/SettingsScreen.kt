@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -176,6 +177,34 @@ fun SettingsScreen(vm: AppViewModel) {
                         )
                     }
                     Switch(checked = tts, onCheckedChange = { vm.setTtsEnabled(it) })
+                }
+                val pitch by vm.ttsPitch.collectAsState()
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Тон голоса: ${String.format(Locale("ru", "RU"), "%.2f", pitch)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Slider(
+                    value = pitch,
+                    onValueChange = { vm.setTtsPitch(it) },
+                    valueRange = 0.8f..1.5f,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "Ниже",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Звонче",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 TextButton(onClick = { vm.testTts() }) {
                     Text("Проверить голос")

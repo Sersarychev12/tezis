@@ -62,6 +62,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _ttsEnabled = MutableStateFlow(store.ttsEnabled())
     val ttsEnabled: StateFlow<Boolean> = _ttsEnabled.asStateFlow()
 
+    private val _ttsPitch = MutableStateFlow(store.ttsPitch())
+    val ttsPitch: StateFlow<Float> = _ttsPitch.asStateFlow()
+
     init {
         store.ensureDefault()
         _providers.value = store.providers()
@@ -133,7 +136,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 repo.addMessage("assistant", finalText)
                 _messages.value = repo.messages()
                 if (store.ttsEnabled()) {
-                    TtsManager.speak(getApplication(), finalText)
+                    TtsManager.speak(getApplication(), finalText, store.ttsPitch())
                 }
             } catch (t: Throwable) {
                 _error.value = t.message ?: "Ошибка запроса"
@@ -292,10 +295,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _ttsEnabled.value = enabled
     }
 
+    fun setTtsPitch(value: Float) {
+        val clamped = value.coerceIn(0.8f, 1.5f)
+        store.setTtsPitch(clamped)
+        _ttsPitch.value = clamped
+    }
+
     fun testTts() {
         val result = TtsManager.speak(
             getApplication(),
-            "Привет! Это тест озвучки «Тезис»."
+            "Привет! Это тест озвучки «Тезис».",
+            store.ttsPitch()
         )
         Toast.makeText(
             getApplication(),

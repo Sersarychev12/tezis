@@ -11,8 +11,17 @@ object TtsManager {
     private var ready = false
     private var languageOk = false
     private var pending: String? = null
+    private var pitch = 1.15f
+    private var rate = 1.0f
 
-    fun speak(context: Context, text: String): String? {
+    fun speak(
+        context: Context,
+        text: String,
+        pitch: Float = 1.15f,
+        rate: Float = 1.0f
+    ): String? {
+        this.pitch = pitch.coerceIn(0.5f, 2.0f)
+        this.rate = rate.coerceIn(0.5f, 2.0f)
         val engine = ensureEngine(context)
         if (engine == null) {
             Log.w(TAG, "engine is null")
@@ -27,8 +36,10 @@ object TtsManager {
             Log.w(TAG, "language not available")
             return "Русский голос не установлен"
         }
+        engine.setPitch(this.pitch)
+        engine.setSpeechRate(this.rate)
         val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "memo")
-        Log.d(TAG, "speak result=$result text=${text.take(40)}")
+        Log.d(TAG, "speak result=$result pitch=$pitch text=${text.take(40)}")
         return if (result == TextToSpeech.SUCCESS) null else "Ошибка синтеза речи"
     }
 
@@ -57,6 +68,8 @@ object TtsManager {
                 languageOk = result != TextToSpeech.LANG_MISSING_DATA &&
                     result != TextToSpeech.LANG_NOT_SUPPORTED
                 Log.d(TAG, "setLanguage=$result languageOk=$languageOk")
+                engine?.setPitch(pitch)
+                engine?.setSpeechRate(rate)
                 pending?.let {
                     if (languageOk) {
                         engine?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "memo")

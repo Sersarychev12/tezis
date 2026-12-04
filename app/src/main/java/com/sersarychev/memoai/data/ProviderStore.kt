@@ -100,11 +100,18 @@ class ProviderStore(context: Context) {
         prefs.edit().putBoolean(KEY_TTS, enabled).apply()
     }
 
+    fun ttsPitch(): Float = prefs.getFloat(KEY_TTS_PITCH, 1.15f)
+
+    fun setTtsPitch(value: Float) {
+        prefs.edit().putFloat(KEY_TTS_PITCH, value.coerceIn(0.8f, 1.5f)).apply()
+    }
+
     companion object {
         private const val KEY_PROVIDERS = "providers_json"
         private const val KEY_ACTIVE = "active_provider"
         private const val KEY_DIGEST_HOUR = "digest_hour"
         private const val KEY_DIGEST_MINUTE = "digest_minute"
         private const val KEY_TTS = "tts_enabled"
+        private const val KEY_TTS_PITCH = "tts_pitch"
     }
 }
