@@ -1,5 +1,8 @@
 package com.sersarychev.memoai.ui
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,11 +41,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sersarychev.memoai.AppViewModel
+import com.sersarychev.memoai.data.CalendarEvent
 import com.sersarychev.memoai.data.Note
 import com.sersarychev.memoai.data.Reminder
 import java.text.SimpleDateFormat
@@ -59,6 +65,14 @@ fun TodayScreen(
     val reminders by vm.reminders.collectAsState()
     val notes by vm.notes.collectAsState()
     val provider by vm.activeProvider.collectAsState()
+    val events by vm.calendarEvents.collectAsState()
+    val calendarPermission by vm.calendarPermission.collectAsState()
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        vm.onCalendarPermissionChanged(result[Manifest.permission.READ_CALENDAR] == true)
+    }
 
     val calendar = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0)
@@ -93,6 +107,38 @@ fun TodayScreen(
                 onOpenNotes = onOpenNotes,
                 onOpenReminders = onOpenReminders
             )
+        }
+        item {
+            SectionHeader("События", events.size, Modifier.padding(horizontal = 20.dp))
+        }
+        if (!calendarPermission) {
+            item {
+                CalendarConnectCard(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    onConnect = {
+                        calendarPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.READ_CALENDAR,
+                                Manifest.permission.WRITE_CALENDAR
+                            )
+                        )
+                    }
+                )
+            }
+        } else if (events.isEmpty()) {
+            item {
+                EmptyRow(
+                    text = "На сегодня событий нет",
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+            }
+        } else {
+            items(events, key = { it.id }) { event ->
+                CalendarEventRow(
+                    event = event,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+            }
         }
         item {
             SectionHeader("Сегодня", today.size, Modifier.padding(horizontal = 20.dp))
@@ -456,5 +502,101 @@ private fun EmptyRow(text: String, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun CalendarConnectCard(modifier: Modifier, onConnect: () -> Unit) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.Notifications,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Календарь не подключён", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Разрешите доступ — покажу события на день",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextButton(onClick = onConnect) { Text("Подключить") }
+        }
+    }
+}
+
+@Composable
+private fun CalendarEventRow(event: CalendarEvent, modifier: Modifier = Modifier) {
+    val timeFormat = SimpleDateFormat("HH:mm", Locale("ru", "RU"))
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        if (event.allDay) "Весь" else timeFormat.format(Date(event.start)),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    if (event.allDay) {
+                        Text(
+                            "день",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    event.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (event.calendarName.isNotBlank()) {
+                    Text(
+                        event.calendarName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }

@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sersarychev.memoai.actions.ActionDetector
 import com.sersarychev.memoai.actions.AssistantAction
+import com.sersarychev.memoai.data.CalendarEvent
+import com.sersarychev.memoai.data.CalendarRepository
 import com.sersarychev.memoai.data.ChatMessage
 import com.sersarychev.memoai.data.Note
 import com.sersarychev.memoai.data.Provider
@@ -28,6 +30,7 @@ import java.util.Locale
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = Repository(application)
     private val store = ProviderStore(application)
+    private val calendarRepo = CalendarRepository(application)
 
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
@@ -65,6 +68,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _ttsPitch = MutableStateFlow(store.ttsPitch())
     val ttsPitch: StateFlow<Float> = _ttsPitch.asStateFlow()
 
+    private val _calendarEvents = MutableStateFlow<List<CalendarEvent>>(emptyList())
+    val calendarEvents: StateFlow<List<CalendarEvent>> = _calendarEvents.asStateFlow()
+
+    private val _calendarPermission = MutableStateFlow(calendarRepo.hasReadPermission())
+    val calendarPermission: StateFlow<Boolean> = _calendarPermission.asStateFlow()
+
     init {
         store.ensureDefault()
         _providers.value = store.providers()
@@ -80,7 +89,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _reminders.value = repo.reminders()
             _providers.value = store.providers()
             _activeProvider.value = store.activeProvider()
+            _calendarPermission.value = calendarRepo.hasReadPermission()
+            _calendarEvents.value = if (calendarRepo.hasReadPermission()) {
+                calendarRepo.todayEvents()
+            } else {
+                emptyList()
+            }
         }
+    }
+
+    fun refreshCalendar() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val granted = calendarRepo.hasReadPermission()
+            _calendarPermission.value = granted
+            _calendarEvents.value = if (granted) calendarRepo.todayEvents() else emptyList()
+        }
+    }
+
+    fun onCalendarPermissionChanged(granted: Boolean) {
+        _calendarPermission.value = granted
+        if (granted) refreshCalendar()
     }
 
     fun send(text: String) {
@@ -184,6 +212,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (notes.isNotEmpty()) {
             sb.appendLine("Последние заметки:")
             notes.forEach { sb.appendLine("- ${it.title}") }
+        }
+        if (!calendarRepo.hasReadPermission()) {
+            sb.appendLine("Доступ к календарю не разрешён.")
+        } else {
+            val events = calendarRepo.todayEvents()
+            if (events.isEmpty()) {
+                sb.appendLine("На сегодня событий в календаре нет.")
+            } else {
+                val timeFormat = SimpleDateFormat("HH:mm", Locale("ru", "RU"))
+                sb.appendLine("События календаря на сегодня:")
+                events.forEach { event ->
+                    val time = if (event.allDay) "весь день" else timeFormat.format(Date(event.start))
+                    sb.appendLine("- $time ${event.title}")
+                }
+            }
         }
         sb.appendLine("Приложение называется «Тезис». Используй только это название.")
         sb.appendLine("В истории сообщений может встречаться старое название — не повторяй его.")
