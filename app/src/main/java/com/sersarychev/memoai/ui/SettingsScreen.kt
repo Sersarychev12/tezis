@@ -30,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -243,6 +244,42 @@ fun SettingsScreen(vm: AppViewModel) {
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                val ttsProvider by vm.ttsProvider.collectAsState()
+                val sileroSpeaker by vm.sileroSpeaker.collectAsState()
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Движок",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = ttsProvider == "system",
+                        onClick = { vm.setTtsProvider("system") },
+                        label = { Text("Системный") }
+                    )
+                    FilterChip(
+                        selected = ttsProvider == "silero",
+                        onClick = { vm.setTtsProvider("silero") },
+                        label = { Text("Silero") }
+                    )
+                }
+                if (ttsProvider == "silero") {
+                    Text(
+                        "Голос Silero",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("baya", "kseniya", "aidar").forEach { speaker ->
+                            FilterChip(
+                                selected = sileroSpeaker == speaker,
+                                onClick = { vm.setSileroSpeaker(speaker) },
+                                label = { Text(speaker) }
+                            )
+                        }
+                    }
                 }
                 TextButton(onClick = { vm.testTts() }) {
                     Text("Проверить голос")

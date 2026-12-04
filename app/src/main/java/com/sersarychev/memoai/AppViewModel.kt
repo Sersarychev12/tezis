@@ -15,6 +15,7 @@ import com.sersarychev.memoai.data.ProviderStore
 import com.sersarychev.memoai.data.Reminder
 import com.sersarychev.memoai.data.Repository
 import com.sersarychev.memoai.net.LlmClient
+import com.sersarychev.memoai.net.SileroTts
 import com.sersarychev.memoai.notifications.DigestScheduler
 import com.sersarychev.memoai.notifications.DigestWorker
 import com.sersarychev.memoai.notifications.ReminderScheduler
@@ -76,6 +77,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _ttsPitch = MutableStateFlow(store.ttsPitch())
     val ttsPitch: StateFlow<Float> = _ttsPitch.asStateFlow()
+
+    private val _ttsProvider = MutableStateFlow(store.ttsProvider())
+    val ttsProvider: StateFlow<String> = _ttsProvider.asStateFlow()
+
+    private val _sileroSpeaker = MutableStateFlow(store.sileroSpeaker())
+    val sileroSpeaker: StateFlow<String> = _sileroSpeaker.asStateFlow()
 
     private val _calendarEvents = MutableStateFlow<List<CalendarEvent>>(emptyList())
     val calendarEvents: StateFlow<List<CalendarEvent>> = _calendarEvents.asStateFlow()
@@ -160,7 +167,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     repo.addMessage("assistant", answer)
                     _messages.value = repo.messages()
                     if (store.ttsEnabled()) {
-                        TtsManager.speak(getApplication(), answer, store.ttsPitch())
+                        speakAnswer(answer)
                     }
                     return@launch
                 }
@@ -180,7 +187,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 repo.addMessage("assistant", finalText)
                 _messages.value = repo.messages()
                 if (store.ttsEnabled()) {
-                    TtsManager.speak(getApplication(), finalText, store.ttsPitch())
+                    speakAnswer(finalText)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -387,6 +394,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _ttsPitch.value = clamped
     }
 
+    fun setTtsProvider(provider: String) {
+        store.setTtsProvider(provider)
+        _ttsProvider.value = provider
+    }
+
+    fun setSileroSpeaker(speaker: String) {
+        store.setSileroSpeaker(speaker)
+        _sileroSpeaker.value = speaker
+    }
+
+    private fun speakAnswer(text: String) {
+        if (store.ttsProvider() == "silero") {
+            viewModelScope.launch {
+                val error = SileroTts.speak(
+                    getApplication(),
+                    text,
+                    store.sileroSpeaker()
+                )
+                if (error != null) _error.value = error
+            }
+        } else {
+            TtsManager.speak(getApplication(), text, store.ttsPitch())
+        }
+    }
+
     fun toggleNewsTopic(id: String) {
         val next = _newsTopics.value.toMutableSet()
         if (!next.add(id)) next.remove(id)
@@ -401,6 +433,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testTts() {
+        if (store.ttsProvider() == "silero") {
+            viewModelScope.launch {
+                val result = SileroTts.speak(
+                    getApplication(),
+                    "Привет! Это тест голоса «Тезис».",
+                    store.sileroSpeaker()
+                )
+                Toast.makeText(
+                    getApplication(),
+                    result ?: "Silero: произношу тест",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
         val result = TtsManager.speak(
             getApplication(),
             "Привет! Это тест озвучки «Тезис».",

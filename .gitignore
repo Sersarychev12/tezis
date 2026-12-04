@@ -21,3 +21,5 @@ keystore.properties
 /rh*.xml
 /*.png
 /*.xml
+
+/samples/

@@ -127,6 +127,20 @@ class ProviderStore(context: Context) {
         runCatching { prefs.edit().putStringSet(KEY_NEWS_TOPICS, ids).apply() }
     }
 
+    fun ttsProvider(): String =
+        runCatching { prefs.getString(KEY_TTS_PROVIDER, "system") }.getOrNull() ?: "system"
+
+    fun setTtsProvider(provider: String) {
+        runCatching { prefs.edit().putString(KEY_TTS_PROVIDER, provider).apply() }
+    }
+
+    fun sileroSpeaker(): String =
+        runCatching { prefs.getString(KEY_SILERO_SPEAKER, "baya") }.getOrNull() ?: "baya"
+
+    fun setSileroSpeaker(speaker: String) {
+        runCatching { prefs.edit().putString(KEY_SILERO_SPEAKER, speaker).apply() }
+    }
+
     companion object {
         private const val KEY_PROVIDERS = "providers_json"
         private const val KEY_ACTIVE = "active_provider"
@@ -135,6 +149,8 @@ class ProviderStore(context: Context) {
         private const val KEY_TTS = "tts_enabled"
         private const val KEY_TTS_PITCH = "tts_pitch"
         private const val KEY_NEWS_TOPICS = "news_topics"
+        private const val KEY_TTS_PROVIDER = "tts_provider"
+        private const val KEY_SILERO_SPEAKER = "silero_speaker"
         private val DEFAULT_NEWS_TOPICS = setOf("technology", "business", "world")
     }
 }
