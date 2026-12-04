@@ -60,7 +60,8 @@ fun TodayScreen(
     vm: AppViewModel,
     onOpenChat: () -> Unit,
     onOpenNotes: () -> Unit,
-    onOpenReminders: () -> Unit
+    onOpenReminders: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val reminders by vm.reminders.collectAsState()
     val notes by vm.notes.collectAsState()
@@ -117,10 +118,7 @@ fun TodayScreen(
                     modifier = Modifier.padding(horizontal = 20.dp),
                     onConnect = {
                         calendarPermissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.READ_CALENDAR,
-                                Manifest.permission.WRITE_CALENDAR
-                            )
+                            arrayOf(Manifest.permission.READ_CALENDAR)
                         )
                     }
                 )
@@ -133,7 +131,7 @@ fun TodayScreen(
                 )
             }
         } else {
-            items(events, key = { it.id }) { event ->
+            items(events, key = { "${it.id}-${it.start}" }) { event ->
                 CalendarEventRow(
                     event = event,
                     modifier = Modifier.padding(horizontal = 20.dp)
@@ -199,7 +197,9 @@ fun TodayScreen(
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                modifier = Modifier
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .clickable { onOpenSettings() }
             )
         }
     }

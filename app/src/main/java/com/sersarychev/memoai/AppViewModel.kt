@@ -17,11 +17,14 @@ import com.sersarychev.memoai.data.Repository
 import com.sersarychev.memoai.net.LlmClient
 import com.sersarychev.memoai.notifications.DigestScheduler
 import com.sersarychev.memoai.notifications.ReminderScheduler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -31,6 +34,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = Repository(application)
     private val store = ProviderStore(application)
     private val calendarRepo = CalendarRepository(application)
+    private val refreshMutex = Mutex()
+
+    val secureStorage: Boolean = store.isSecure
 
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
@@ -84,25 +90,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshAll() {
         viewModelScope.launch(Dispatchers.IO) {
-            _messages.value = repo.messages()
-            _notes.value = repo.notes()
-            _reminders.value = repo.reminders()
-            _providers.value = store.providers()
-            _activeProvider.value = store.activeProvider()
-            _calendarPermission.value = calendarRepo.hasReadPermission()
-            _calendarEvents.value = if (calendarRepo.hasReadPermission()) {
-                calendarRepo.todayEvents()
-            } else {
-                emptyList()
+            refreshMutex.withLock {
+                _messages.value = repo.messages()
+                _notes.value = repo.notes()
+                _reminders.value = repo.reminders()
+                _providers.value = store.providers()
+                _activeProvider.value = store.activeProvider()
+                _calendarPermission.value = calendarRepo.hasReadPermission()
+                _calendarEvents.value = if (calendarRepo.hasReadPermission()) {
+                    calendarRepo.todayEvents()
+                } else {
+                    emptyList()
+                }
             }
         }
     }
 
     fun refreshCalendar() {
         viewModelScope.launch(Dispatchers.IO) {
-            val granted = calendarRepo.hasReadPermission()
-            _calendarPermission.value = granted
-            _calendarEvents.value = if (granted) calendarRepo.todayEvents() else emptyList()
+            refreshMutex.withLock {
+                val granted = calendarRepo.hasReadPermission()
+                _calendarPermission.value = granted
+                _calendarEvents.value = if (granted) calendarRepo.todayEvents() else emptyList()
+            }
         }
     }
 
@@ -144,7 +154,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     repo.addMessage("assistant", answer)
                     _messages.value = repo.messages()
                     if (store.ttsEnabled()) {
-                        TtsManager.speak(getApplication(), answer)
+                        TtsManager.speak(getApplication(), answer, store.ttsPitch())
                     }
                     return@launch
                 }
@@ -166,12 +176,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (store.ttsEnabled()) {
                     TtsManager.speak(getApplication(), finalText, store.ttsPitch())
                 }
-            } catch (t: Throwable) {
-                _error.value = t.message ?: "Ошибка запроса"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = friendlyError(e)
             } finally {
                 _sending.value = false
                 _streaming.value = ""
             }
+        }
+    }
+
+    private fun friendlyError(e: Throwable): String {
+        val raw = e.message.orEmpty()
+        return when {
+            raw.contains("401") || raw.contains("403") ->
+                "Неверный API-ключ или нет доступа к модели."
+
+            raw.contains("429") ->
+                "Слишком много запросов. Попробуйте через минуту."
+
+            raw.contains("timeout", ignoreCase = true) ||
+                raw.contains("timed out", ignoreCase = true) ->
+                "Сервер не ответил вовремя. Попробуйте ещё раз."
+
+            raw.contains("Unable to resolve host", ignoreCase = true) ||
+                raw.contains("Failed to connect", ignoreCase = true) ||
+                raw.contains("ConnectException", ignoreCase = true) ->
+                "Нет соединения с интернетом."
+
+            raw.startsWith("HTTP 5") ->
+                "Ошибка на стороне провайдера. Попробуйте позже."
+
+            else -> raw.ifBlank { "Ошибка запроса" }
         }
     }
 

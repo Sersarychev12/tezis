@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sersarychev.memoai.AppViewModel
+import com.sersarychev.memoai.BuildConfig
 import com.sersarychev.memoai.data.Provider
 import java.util.Locale
 import java.util.UUID
@@ -63,6 +66,7 @@ fun SettingsScreen(vm: AppViewModel) {
     val active by vm.activeProvider.collectAsState()
     var editing by remember { mutableStateOf<Provider?>(null) }
     var showDialog by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Provider?>(null) }
 
     Column(
         Modifier
@@ -84,7 +88,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 active = active?.id == provider.id,
                 onSelect = { vm.setActiveProvider(provider.id) },
                 onEdit = { editing = provider; showDialog = true },
-                onDelete = { vm.deleteProvider(provider.id) }
+                onDelete = { deleting = provider }
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -218,7 +222,7 @@ fun SettingsScreen(vm: AppViewModel) {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text("Тезис 0.1.0", style = MaterialTheme.typography.titleMedium)
+                Text("Тезис ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "Заметки, напоминания и сводки. Ключи хранятся в зашифрованном виде на телефоне.",
@@ -232,12 +236,31 @@ fun SettingsScreen(vm: AppViewModel) {
     if (showDialog) {
         ProviderDialog(
             initial = editing,
+            secureStorage = vm.secureStorage,
             onDismiss = { showDialog = false },
             onSave = { provider ->
                 vm.saveProvider(provider)
                 showDialog = false
             },
             onTest = { provider, callback -> vm.testProvider(provider, callback) }
+        )
+    }
+
+    deleting?.let { provider ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Удалить провайдера?") },
+            text = { Text("Провайдер «${provider.name}» и его API-ключ будут удалены.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteProvider(provider.id)
+                    deleting = null
+                }) { Text("Удалить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }) { Text("Отмена") }
+            }
         )
     }
 }
@@ -303,16 +326,17 @@ private fun ProviderCard(
 @Composable
 private fun ProviderDialog(
     initial: Provider?,
+    secureStorage: Boolean,
     onDismiss: () -> Unit,
     onSave: (Provider) -> Unit,
     onTest: (Provider, (String) -> Unit) -> Unit
 ) {
-    var name by remember(initial?.id) { mutableStateOf(initial?.name ?: "DeepSeek") }
-    var baseUrl by remember(initial?.id) {
+    var name by rememberSaveable(initial?.id) { mutableStateOf(initial?.name ?: "DeepSeek") }
+    var baseUrl by rememberSaveable(initial?.id) {
         mutableStateOf(initial?.baseUrl ?: "https://api.deepseek.com/v1")
     }
-    var model by remember(initial?.id) { mutableStateOf(initial?.model ?: "deepseek-chat") }
-    var apiKey by remember(initial?.id) { mutableStateOf(initial?.apiKey.orEmpty()) }
+    var model by rememberSaveable(initial?.id) { mutableStateOf(initial?.model ?: "deepseek-chat") }
+    var apiKey by rememberSaveable(initial?.id) { mutableStateOf(initial?.apiKey.orEmpty()) }
     var testResult by remember { mutableStateOf<String?>(null) }
 
     fun current() = Provider(
@@ -328,7 +352,7 @@ private fun ProviderDialog(
         shape = RoundedCornerShape(28.dp),
         title = { Text(if (initial == null) "Новый провайдер" else "Провайдер") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.imePadding().verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -374,6 +398,15 @@ private fun ProviderDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (!secureStorage) {
+                    Text(
+                        "Внимание: системное хранилище ключей недоступно. Ключ сохранится " +
+                            "только в защищённой песочнице приложения — не используйте этот режим " +
+                            "для постоянной работы.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = { onTest(current()) { testResult = it } }) {
                     Text("Проверить подключение")

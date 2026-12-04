@@ -10,29 +10,32 @@ import java.util.UUID
 
 class ProviderStore(context: Context) {
     private val appContext = context.applicationContext
-    private val prefs: SharedPreferences = createPrefs()
+    private val prefs: SharedPreferences
+    val isSecure: Boolean
 
-    private fun createPrefs(): SharedPreferences {
-        return try {
-            val masterKey = MasterKey.Builder(appContext)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                appContext,
-                "providers_secure",
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        } catch (t: Throwable) {
-            // Keystore is broken on some ROMs; keep the app usable, but the file
-            // is then protected only by app sandboxing.
-            appContext.getSharedPreferences("providers_fallback", Context.MODE_PRIVATE)
-        }
+    init {
+        val encrypted = runCatching { createEncryptedPrefs() }.getOrNull()
+        isSecure = encrypted != null
+        prefs = encrypted
+            ?: appContext.getSharedPreferences("providers_fallback", Context.MODE_PRIVATE)
+    }
+
+    private fun createEncryptedPrefs(): SharedPreferences {
+        val masterKey = MasterKey.Builder(appContext)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        return EncryptedSharedPreferences.create(
+            appContext,
+            "providers_secure",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
     }
 
     fun providers(): List<Provider> {
-        val raw = prefs.getString(KEY_PROVIDERS, null) ?: return emptyList()
+        val raw = runCatching { prefs.getString(KEY_PROVIDERS, null) }.getOrNull()
+            ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { i ->
@@ -60,13 +63,17 @@ class ProviderStore(context: Context) {
                     .put("apiKey", p.apiKey)
             )
         }
-        prefs.edit().putString(KEY_PROVIDERS, arr.toString()).apply()
+        runCatching {
+            prefs.edit().putString(KEY_PROVIDERS, arr.toString()).apply()
+        }
     }
 
     var activeProviderId: String?
-        get() = prefs.getString(KEY_ACTIVE, null)
+        get() = runCatching { prefs.getString(KEY_ACTIVE, null) }.getOrNull()
         set(value) {
-            prefs.edit().putString(KEY_ACTIVE, value).apply()
+            runCatching {
+                prefs.edit().putString(KEY_ACTIVE, value).apply()
+            }
         }
 
     fun activeProvider(): Provider? {
@@ -83,27 +90,33 @@ class ProviderStore(context: Context) {
         }
     }
 
-    fun digestHour(): Int = prefs.getInt(KEY_DIGEST_HOUR, 8)
+    fun digestHour(): Int = runCatching { prefs.getInt(KEY_DIGEST_HOUR, 8) }.getOrDefault(8)
 
-    fun digestMinute(): Int = prefs.getInt(KEY_DIGEST_MINUTE, 0)
+    fun digestMinute(): Int = runCatching { prefs.getInt(KEY_DIGEST_MINUTE, 0) }.getOrDefault(0)
 
     fun setDigestTime(hour: Int, minute: Int) {
-        prefs.edit()
-            .putInt(KEY_DIGEST_HOUR, hour)
-            .putInt(KEY_DIGEST_MINUTE, minute)
-            .apply()
+        runCatching {
+            prefs.edit()
+                .putInt(KEY_DIGEST_HOUR, hour)
+                .putInt(KEY_DIGEST_MINUTE, minute)
+                .apply()
+        }
     }
 
-    fun ttsEnabled(): Boolean = prefs.getBoolean(KEY_TTS, false)
+    fun ttsEnabled(): Boolean =
+        runCatching { prefs.getBoolean(KEY_TTS, false) }.getOrDefault(false)
 
     fun setTtsEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_TTS, enabled).apply()
+        runCatching { prefs.edit().putBoolean(KEY_TTS, enabled).apply() }
     }
 
-    fun ttsPitch(): Float = prefs.getFloat(KEY_TTS_PITCH, 1.15f)
+    fun ttsPitch(): Float =
+        runCatching { prefs.getFloat(KEY_TTS_PITCH, 1.15f) }.getOrDefault(1.15f)
 
     fun setTtsPitch(value: Float) {
-        prefs.edit().putFloat(KEY_TTS_PITCH, value.coerceIn(0.8f, 1.5f)).apply()
+        runCatching {
+            prefs.edit().putFloat(KEY_TTS_PITCH, value.coerceIn(0.8f, 1.5f)).apply()
+        }
     }
 
     companion object {

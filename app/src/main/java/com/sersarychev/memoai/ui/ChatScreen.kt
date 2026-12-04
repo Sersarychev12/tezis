@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -63,7 +67,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun ChatScreen(vm: AppViewModel) {
+fun ChatScreen(vm: AppViewModel, onOpenSettings: () -> Unit) {
     val messages by vm.messages.collectAsState()
     val sending by vm.sending.collectAsState()
     val streaming by vm.streaming.collectAsState()
@@ -71,6 +75,7 @@ fun ChatScreen(vm: AppViewModel) {
     val provider by vm.activeProvider.collectAsState()
 
     var input by rememberSaveable { mutableStateOf("") }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val streamingActive = streaming.isNotEmpty()
 
@@ -89,20 +94,23 @@ fun ChatScreen(vm: AppViewModel) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         ChatHeader(
             providerName = provider?.name ?: "Помощник",
-            onClear = vm::clearChat
+            onClear = { confirmClear = true }
         )
 
         if (provider == null || provider?.apiKey.isNullOrBlank()) {
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clickable { onOpenSettings() }
             ) {
                 Text(
-                    "Настройте провайдера и API-ключ во вкладке «Настройки»",
+                    "Настройте провайдера и API-ключ — нажмите, чтобы открыть «Настройки»",
                     modifier = Modifier.padding(12.dp),
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.bodySmall
@@ -204,6 +212,24 @@ fun ChatScreen(vm: AppViewModel) {
                 }
             }
         }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Очистить чат?") },
+            text = { Text("История сообщений будет удалена без возможности восстановления.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.clearChat()
+                    confirmClear = false
+                }) { Text("Очистить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Отмена") }
+            }
+        )
     }
 }
 

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -290,8 +292,8 @@ private fun ReminderCard(
 
 @Composable
 private fun ReminderDialog(onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
-    var text by remember { mutableStateOf("") }
-    var at by remember { mutableStateOf<Long?>(null) }
+    var text by rememberSaveable { mutableStateOf("") }
+    var at by rememberSaveable { mutableStateOf<Long?>(null) }
     val context = LocalContext.current
     val format = remember { SimpleDateFormat("d MMMM, HH:mm", Locale("ru", "RU")) }
 
@@ -330,7 +332,7 @@ private fun ReminderDialog(onDismiss: () -> Unit, onSave: (String, Long) -> Unit
         shape = RoundedCornerShape(28.dp),
         title = { Text("Новое напоминание") },
         text = {
-            Column {
+            Column(Modifier.imePadding()) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },

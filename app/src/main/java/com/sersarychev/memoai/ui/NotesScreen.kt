@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -204,15 +205,15 @@ private fun NoteCard(note: Note, index: Int, onClick: () -> Unit, onDelete: () -
 
 @Composable
 private fun NoteDialog(initial: Note?, onDismiss: () -> Unit, onSave: (Note) -> Unit) {
-    var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var body by remember(initial?.id) { mutableStateOf(initial?.body.orEmpty()) }
+    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var body by rememberSaveable(initial?.id) { mutableStateOf(initial?.body.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         title = { Text(if (initial == null) "Новая заметка" else "Заметка") },
         text = {
-            Column {
+            Column(Modifier.imePadding()) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },

@@ -28,6 +28,7 @@ object LlmClient {
     ): String {
         if (provider.apiKey.isBlank()) throw IOException("Не задан API-ключ")
         if (provider.model.isBlank()) throw IOException("Не задана модель")
+        requireHttps(provider)
 
         val msgs = JSONArray()
         messages.forEach { m ->
@@ -49,7 +50,7 @@ object LlmClient {
         client.newCall(request).execute().use { response ->
             val body = response.body ?: throw IOException("Пустой ответ сервера")
             if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code}: ${errorMessage(body.string())}")
+                throw IOException(httpError(response.code, body.string()))
             }
             if (onDelta == null) {
                 return parseFull(body.string())
@@ -75,6 +76,7 @@ object LlmClient {
 
     fun test(provider: Provider): String {
         if (provider.apiKey.isBlank()) throw IOException("Не задан API-ключ")
+        requireHttps(provider)
         val request = Request.Builder()
             .url(modelsUrl(provider.baseUrl))
             .addHeader("Authorization", "Bearer ${provider.apiKey}")
@@ -83,7 +85,7 @@ object LlmClient {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code}: ${errorMessage(body)}")
+                throw IOException(httpError(response.code, body))
             }
             val data = runCatching { JSONObject(body).optJSONArray("data") }.getOrNull()
             return "OK, моделей: ${data?.length() ?: 0}"
@@ -154,6 +156,27 @@ object LlmClient {
             b.endsWith("/v1") || b.endsWith("/api") -> "$b/models"
             else -> "$b/v1/models"
         }
+    }
+
+    private fun requireHttps(provider: Provider) {
+        if (!provider.baseUrl.trim().startsWith("https://", ignoreCase = true)) {
+            throw IOException(
+                "Разрешён только https://. Для локального WebUI используйте HTTPS-адрес."
+            )
+        }
+    }
+
+    private fun httpError(code: Int, raw: String): String = when {
+        code == 401 || code == 403 ->
+            "Неверный API-ключ или нет доступа к модели (HTTP $code)."
+
+        code == 429 ->
+            "Слишком много запросов (HTTP 429). Попробуйте позже."
+
+        code in 500..599 ->
+            "Провайдер временно недоступен (HTTP $code)."
+
+        else -> "HTTP $code: ${errorMessage(raw)}"
     }
 
     private fun errorMessage(raw: String): String {

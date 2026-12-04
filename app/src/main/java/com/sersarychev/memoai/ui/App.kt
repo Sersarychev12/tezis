@@ -1,6 +1,7 @@
 package com.sersarychev.memoai.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,6 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sersarychev.memoai.AppViewModel
 
@@ -36,8 +39,13 @@ import com.sersarychev.memoai.AppViewModel
 fun App(vm: AppViewModel = viewModel()) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        vm.refreshAll()
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = { AppBottomBar(tab) { tab = it } }
     ) { padding ->
         Box(Modifier.padding(padding).statusBarsPadding().fillMaxSize()) {
@@ -46,10 +54,11 @@ fun App(vm: AppViewModel = viewModel()) {
                     vm = vm,
                     onOpenChat = { tab = 1 },
                     onOpenNotes = { tab = 2 },
-                    onOpenReminders = { tab = 3 }
+                    onOpenReminders = { tab = 3 },
+                    onOpenSettings = { tab = 4 }
                 )
 
-                1 -> ChatScreen(vm)
+                1 -> ChatScreen(vm, onOpenSettings = { tab = 4 })
                 2 -> NotesScreen(vm)
                 3 -> RemindersScreen(vm)
                 else -> SettingsScreen(vm)
@@ -75,7 +84,7 @@ private fun AppBottomBar(selected: Int, onSelect: (Int) -> Unit) {
                 Triple("Чат", Icons.Default.Send, 1),
                 Triple("Заметки", Icons.Default.Edit, 2),
                 Triple("Дела", Icons.Default.Notifications, 3),
-                Triple("Опции", Icons.Default.Settings, 4)
+                Triple("Настройки", Icons.Default.Settings, 4)
             )
             items.forEach { (label, icon, index) ->
                 NavigationBarItem(
@@ -87,7 +96,7 @@ private fun AppBottomBar(selected: Int, onSelect: (Int) -> Unit) {
                             label,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            fontSize = 10.sp
+                            fontSize = 9.sp
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
