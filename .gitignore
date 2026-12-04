@@ -23,3 +23,6 @@ keystore.properties
 /*.xml
 
 /samples/
+
+server/v5_ru.pt
+server/.env

@@ -1,0 +1,12 @@
+services:
+  silero:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3002:3002"
+    environment:
+      SILERO_TOKEN: ${SILERO_TOKEN:?set SILERO_TOKEN in .env}
+      SILERO_MODEL: /models/v5_ru.pt
+    volumes:
+      - ./v5_ru.pt:/models/v5_ru.pt:ro
+    mem_limit: 1100m
