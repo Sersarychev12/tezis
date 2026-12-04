@@ -16,7 +16,10 @@ import com.sersarychev.memoai.data.Reminder
 import com.sersarychev.memoai.data.Repository
 import com.sersarychev.memoai.net.LlmClient
 import com.sersarychev.memoai.notifications.DigestScheduler
+import com.sersarychev.memoai.notifications.DigestWorker
 import com.sersarychev.memoai.notifications.ReminderScheduler
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +82,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _calendarPermission = MutableStateFlow(calendarRepo.hasReadPermission())
     val calendarPermission: StateFlow<Boolean> = _calendarPermission.asStateFlow()
+
+    private val _newsTopics = MutableStateFlow(store.newsTopics())
+    val newsTopics: StateFlow<Set<String>> = _newsTopics.asStateFlow()
 
     init {
         store.ensureDefault()
@@ -379,6 +385,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val clamped = value.coerceIn(0.8f, 1.5f)
         store.setTtsPitch(clamped)
         _ttsPitch.value = clamped
+    }
+
+    fun toggleNewsTopic(id: String) {
+        val next = _newsTopics.value.toMutableSet()
+        if (!next.add(id)) next.remove(id)
+        store.setNewsTopics(next)
+        _newsTopics.value = next
+    }
+
+    fun runDigestNow() {
+        val request = OneTimeWorkRequestBuilder<DigestWorker>().build()
+        WorkManager.getInstance(getApplication()).enqueue(request)
+        Toast.makeText(getApplication(), "Собираю сводку…", Toast.LENGTH_SHORT).show()
     }
 
     fun testTts() {

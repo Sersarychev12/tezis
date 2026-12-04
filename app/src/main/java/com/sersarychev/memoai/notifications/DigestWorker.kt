@@ -3,7 +3,9 @@ package com.sersarychev.memoai.notifications
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.sersarychev.memoai.data.CalendarRepository
 import com.sersarychev.memoai.data.ChatMessage
+import com.sersarychev.memoai.data.NewsRepository
 import com.sersarychev.memoai.data.ProviderStore
 import com.sersarychev.memoai.data.Repository
 import com.sersarychev.memoai.net.LlmClient
@@ -39,6 +41,14 @@ class DigestWorker(
         val today = pending.filter { it.triggerAt in now..endOfDay }
         val overdue = pending.filter { it.triggerAt < now }
         val notes = repo.notes().filter { it.updatedAt >= now - DAY_MILLIS }.take(10)
+        val calendarRepo = CalendarRepository(context)
+        val events = if (calendarRepo.hasReadPermission()) calendarRepo.todayEvents() else emptyList()
+        val topicIds = store.newsTopics().toList()
+        val news = if (topicIds.isEmpty()) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.IO) { NewsRepository().fetch(topicIds) }
+        }
 
         val timeFormat = SimpleDateFormat("HH:mm", Locale("ru", "RU"))
         val dayFormat = SimpleDateFormat("EEEE, d MMMM", Locale("ru", "RU"))
@@ -47,6 +57,14 @@ class DigestWorker(
             appendLine("Ты персональный помощник. Составь короткую утреннюю сводку на русском языке.")
             appendLine("Сегодня: ${dayFormat.format(Date())}.")
             appendLine()
+            if (events.isNotEmpty()) {
+                appendLine("События календаря на сегодня:")
+                events.forEach { event ->
+                    val time = if (event.allDay) "весь день" else timeFormat.format(Date(event.start))
+                    appendLine("- $time — ${event.title}")
+                }
+                appendLine()
+            }
             appendLine("Напоминания на сегодня:")
             if (today.isEmpty()) {
                 appendLine("- нет")
@@ -69,7 +87,18 @@ class DigestWorker(
                 }
             }
             appendLine()
+            if (news.isNotEmpty()) {
+                appendLine("Новости по выбранным темам:")
+                news.forEach { topic ->
+                    appendLine("${topic.topic}:")
+                    topic.items.forEach { item ->
+                        appendLine("- ${item.title} (${item.source}): ${item.link}")
+                    }
+                }
+                appendLine()
+            }
             appendLine("Сделай 3–6 коротких пунктов: главное на день, что не забыть, идеи из заметок.")
+            appendLine("Если есть новости — добавь 3–5 коротких новостей со ссылками из списка.")
             appendLine("Без вступлений и воды.")
         }
 

@@ -119,6 +119,14 @@ class ProviderStore(context: Context) {
         }
     }
 
+    fun newsTopics(): Set<String> =
+        runCatching { prefs.getStringSet(KEY_NEWS_TOPICS, DEFAULT_NEWS_TOPICS)?.toSet() }
+            .getOrNull() ?: DEFAULT_NEWS_TOPICS
+
+    fun setNewsTopics(ids: Set<String>) {
+        runCatching { prefs.edit().putStringSet(KEY_NEWS_TOPICS, ids).apply() }
+    }
+
     companion object {
         private const val KEY_PROVIDERS = "providers_json"
         private const val KEY_ACTIVE = "active_provider"
@@ -126,5 +134,7 @@ class ProviderStore(context: Context) {
         private const val KEY_DIGEST_MINUTE = "digest_minute"
         private const val KEY_TTS = "tts_enabled"
         private const val KEY_TTS_PITCH = "tts_pitch"
+        private const val KEY_NEWS_TOPICS = "news_topics"
+        private val DEFAULT_NEWS_TOPICS = setOf("technology", "business", "world")
     }
 }

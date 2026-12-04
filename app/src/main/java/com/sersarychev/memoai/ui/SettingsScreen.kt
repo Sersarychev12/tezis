@@ -1,6 +1,7 @@
 package com.sersarychev.memoai.ui
 
 import android.app.TimePickerDialog
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sersarychev.memoai.AppViewModel
 import com.sersarychev.memoai.BuildConfig
+import com.sersarychev.memoai.data.NewsTopics
 import com.sersarychev.memoai.data.Provider
 import java.util.Locale
 import java.util.UUID
@@ -147,6 +150,37 @@ fun SettingsScreen(vm: AppViewModel) {
                     ).show()
                 }) { Text("Изменить") }
             }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Темы новостей",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        val topics by vm.newsTopics.collectAsState()
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                NewsTopics.all.forEach { topic ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.toggleNewsTopic(topic.id) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = topic.id in topics, onCheckedChange = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(topic.title, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+        TextButton(onClick = { vm.runDigestNow() }) {
+            Text("Собрать сводку сейчас")
         }
 
         SectionTitle(Icons.Default.PlayArrow, "Голос")
