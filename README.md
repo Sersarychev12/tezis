@@ -1,4 +1,4 @@
-# Memo AI
+# Тезис
 
 Персональный помощник для Android: чат с DeepSeek, заметки, напоминания и утренняя сводка.
 
@@ -17,14 +17,14 @@
 ```bash
 export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk
-./gradlew assembleDebug
+./gradlew assembleRelease
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`.
+APK: `app/build/outputs/apk/release/app-release.apk`.
 
 ## Настройка
 
-1. Открыть «Настройки» → «Добавить провайдера».
+1. Открыть «Опции» → «Добавить провайдера».
 2. Base URL: `https://api.deepseek.com/v1`, модель `deepseek-chat`, ключ `sk-...`.
 3. Нажать «Проверить подключение» и сохранить.
 4. Для WebUI: Base URL `https://<host>:<port>/api`, ключ из Settings → Account → API Keys.

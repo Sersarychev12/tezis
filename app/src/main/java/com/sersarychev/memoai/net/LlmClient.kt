@@ -23,7 +23,8 @@ object LlmClient {
     fun chat(
         provider: Provider,
         messages: List<ChatMessage>,
-        onDelta: ((String) -> Unit)? = null
+        onDelta: ((String) -> Unit)? = null,
+        temperature: Double = 0.6
     ): String {
         if (provider.apiKey.isBlank()) throw IOException("Не задан API-ключ")
         if (provider.model.isBlank()) throw IOException("Не задана модель")
@@ -35,7 +36,7 @@ object LlmClient {
         val payload = JSONObject()
             .put("model", provider.model)
             .put("messages", msgs)
-            .put("temperature", 0.6)
+            .put("temperature", temperature)
             .put("stream", onDelta != null)
 
         val request = Request.Builder()
@@ -55,6 +56,21 @@ object LlmClient {
             }
             return parseStream(body.source(), onDelta)
         }
+    }
+
+    fun json(provider: Provider, system: String, user: String): String {
+        val messages = listOf(
+            ChatMessage(role = "system", content = system),
+            ChatMessage(role = "user", content = user)
+        )
+        val raw = chat(provider, messages, onDelta = null, temperature = 0.0)
+        return extractJson(raw)
+    }
+
+    private fun extractJson(raw: String): String {
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        return if (start >= 0 && end > start) raw.substring(start, end + 1) else raw.trim()
     }
 
     fun test(provider: Provider): String {

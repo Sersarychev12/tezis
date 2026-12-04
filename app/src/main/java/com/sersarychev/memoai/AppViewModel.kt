@@ -1,8 +1,11 @@
 package com.sersarychev.memoai
 
 import android.app.Application
+import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.sersarychev.memoai.actions.ActionDetector
+import com.sersarychev.memoai.actions.AssistantAction
 import com.sersarychev.memoai.data.ChatMessage
 import com.sersarychev.memoai.data.Note
 import com.sersarychev.memoai.data.Provider
@@ -18,6 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = Repository(application)
@@ -94,14 +100,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 repo.addMessage("user", trimmed)
-                val history = repo.messages(30)
-                _messages.value = history
-                val apiMessages = listOf(
-                    ChatMessage(role = "system", content = SYSTEM_PROMPT)
-                ) + history
-                val answer = LlmClient.chat(provider, apiMessages) { delta ->
-                    _streaming.value = _streaming.value + delta
+                _messages.value = repo.messages()
+
+                val action = if (ActionDetector.shouldTry(trimmed)) {
+                    runCatching { ActionDetector.detect(provider, trimmed) }.getOrNull()
+                } else {
+                    null
                 }
+
+                if (action != null) {
+                    val answer = performAction(action)
+                    repo.addMessage("assistant", answer)
+                    _messages.value = repo.messages()
+                    if (store.ttsEnabled()) {
+                        TtsManager.speak(getApplication(), answer)
+                    }
+                    return@launch
+                }
+
+                val history = repo.messages(30)
+                val apiMessages = listOf(
+                    ChatMessage(role = "system", content = buildSystemPrompt())
+                ) + history
+                val answer = LlmClient.chat(provider, apiMessages, onDelta = { delta ->
+                    _streaming.value = _streaming.value + delta
+                })
                 val finalText = answer.ifBlank { _streaming.value }.ifBlank { "(пустой ответ)" }
                 repo.addMessage("assistant", finalText)
                 _messages.value = repo.messages()
@@ -116,6 +139,51 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    private fun performAction(action: AssistantAction): String {
+        return when (action) {
+            is AssistantAction.Reminder -> {
+                val reminder = repo.addReminder(action.text, action.at)
+                ReminderScheduler.schedule(getApplication(), reminder)
+                _reminders.value = repo.reminders()
+                "Напомню ${formatDateTime(action.at)}: ${action.text}"
+            }
+
+            is AssistantAction.Note -> {
+                repo.saveNote(Note(title = action.title, body = action.body))
+                _notes.value = repo.notes()
+                "Записал заметку «${action.title}»."
+            }
+
+            is AssistantAction.Invalid -> action.message
+        }
+    }
+
+    private fun buildSystemPrompt(): String {
+        val format = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("ru", "RU"))
+        val sb = StringBuilder()
+        sb.appendLine("Ты персональный помощник в приложении Memo AI. Отвечай по-русски, кратко и по делу.")
+        sb.appendLine("Сейчас: ${format.format(Date())}.")
+        sb.appendLine(
+            "У тебя нет прямого доступа к календарю телефона: напоминания и заметки " +
+                "создаются командами «напомни …» и «запиши …»."
+        )
+        val reminders = repo.pendingReminders().take(8)
+        if (reminders.isNotEmpty()) {
+            sb.appendLine("Ближайшие напоминания:")
+            reminders.forEach { sb.appendLine("- ${format.format(Date(it.triggerAt))}: ${it.text}") }
+        }
+        val notes = repo.notes().take(8)
+        if (notes.isNotEmpty()) {
+            sb.appendLine("Последние заметки:")
+            notes.forEach { sb.appendLine("- ${it.title}") }
+        }
+        sb.appendLine("Если спрашивают о делах — используй списки выше.")
+        return sb.toString()
+    }
+
+    private fun formatDateTime(millis: Long): String =
+        SimpleDateFormat("dd.MM HH:mm", Locale("ru", "RU")).format(Date(millis))
 
     fun clearError() {
         _error.value = null
@@ -218,10 +286,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _ttsEnabled.value = enabled
     }
 
-    companion object {
-        private const val SYSTEM_PROMPT =
-            "Ты персональный помощник в приложении Memo AI. " +
-                "Отвечай по-русски, кратко и по делу. " +
-                "Помогай с заметками, планами, напоминаниями и сводками."
+    fun testTts() {
+        val result = TtsManager.speak(
+            getApplication(),
+            "Привет! Это тест озвучки Memo AI."
+        )
+        Toast.makeText(
+            getApplication(),
+            result ?: "Произношу тест. Если не слышно — проверьте громкость и движок TTS.",
+            Toast.LENGTH_LONG
+        ).show()
     }
 }
