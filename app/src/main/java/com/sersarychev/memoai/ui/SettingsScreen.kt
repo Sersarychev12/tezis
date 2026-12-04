@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sersarychev.memoai.AppViewModel
@@ -188,6 +191,7 @@ fun SettingsScreen(vm: AppViewModel) {
         SectionTitle(Icons.Default.Info, "Google Календарь")
         val googleUrl by vm.googleIcalUrl.collectAsState()
         var googleDraft by remember { mutableStateOf(googleUrl) }
+        var showGoogleUrl by remember { mutableStateOf(false) }
         LaunchedEffect(googleUrl) { googleDraft = googleUrl }
         Card(
             shape = RoundedCornerShape(20.dp),
@@ -205,6 +209,27 @@ fun SettingsScreen(vm: AppViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 4,
+                    visualTransformation = if (showGoogleUrl) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { showGoogleUrl = !showGoogleUrl }) {
+                            Icon(
+                                if (showGoogleUrl) {
+                                    Icons.Default.VisibilityOff
+                                } else {
+                                    Icons.Default.Visibility
+                                },
+                                contentDescription = if (showGoogleUrl) {
+                                    "Скрыть адрес"
+                                } else {
+                                    "Показать адрес"
+                                }
+                            )
+                        }
+                    },
                     placeholder = { Text("https://calendar.google.com/calendar/ical/…") }
                 )
                 TextButton(onClick = { vm.setGoogleIcalUrl(googleDraft) }) {
