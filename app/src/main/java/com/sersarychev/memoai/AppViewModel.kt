@@ -8,6 +8,7 @@ import com.sersarychev.memoai.actions.ActionDetector
 import com.sersarychev.memoai.actions.AssistantAction
 import com.sersarychev.memoai.data.CalendarEvent
 import com.sersarychev.memoai.data.CalendarRepository
+import com.sersarychev.memoai.data.GoogleCalendarRepository
 import com.sersarychev.memoai.data.ChatMessage
 import com.sersarychev.memoai.data.Note
 import com.sersarychev.memoai.data.Provider
@@ -38,6 +39,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = Repository(application)
     private val store = ProviderStore(application)
     private val calendarRepo = CalendarRepository(application)
+    private val googleCalendarRepo = GoogleCalendarRepository()
     private val refreshMutex = Mutex()
 
     val secureStorage: Boolean = store.isSecure
@@ -90,11 +92,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _calendarPermission = MutableStateFlow(calendarRepo.hasReadPermission())
     val calendarPermission: StateFlow<Boolean> = _calendarPermission.asStateFlow()
 
+    private val _googleIcalUrl = MutableStateFlow(store.googleIcalUrl())
+    val googleIcalUrl: StateFlow<String> = _googleIcalUrl.asStateFlow()
+
     private val _newsTopics = MutableStateFlow(store.newsTopics())
     val newsTopics: StateFlow<Set<String>> = _newsTopics.asStateFlow()
 
     init {
         store.ensureDefault()
+        if (store.googleIcalUrl().isBlank() && BuildConfig.GOOGLE_ICAL_URL.isNotBlank()) {
+            store.setGoogleIcalUrl(BuildConfig.GOOGLE_ICAL_URL)
+            _googleIcalUrl.value = BuildConfig.GOOGLE_ICAL_URL
+        }
         _providers.value = store.providers()
         _activeProvider.value = store.activeProvider()
         DigestScheduler.schedule(application, _digestHour.value, _digestMinute.value)
@@ -110,11 +119,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _providers.value = store.providers()
                 _activeProvider.value = store.activeProvider()
                 _calendarPermission.value = calendarRepo.hasReadPermission()
-                _calendarEvents.value = if (calendarRepo.hasReadPermission()) {
-                    calendarRepo.todayEvents()
-                } else {
-                    emptyList()
-                }
+                _calendarEvents.value = calendarEvents()
             }
         }
     }
@@ -122,11 +127,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshCalendar() {
         viewModelScope.launch(Dispatchers.IO) {
             refreshMutex.withLock {
-                val granted = calendarRepo.hasReadPermission()
-                _calendarPermission.value = granted
-                _calendarEvents.value = if (granted) calendarRepo.todayEvents() else emptyList()
+                _calendarPermission.value = calendarRepo.hasReadPermission()
+                _calendarEvents.value = calendarEvents()
             }
         }
+    }
+
+    private fun calendarEvents(): List<CalendarEvent> {
+        val system = if (calendarRepo.hasReadPermission()) calendarRepo.todayEvents() else emptyList()
+        val googleUrl = store.googleIcalUrl().ifBlank { BuildConfig.GOOGLE_ICAL_URL }
+        val google = if (googleUrl.isBlank()) emptyList() else googleCalendarRepo.todayEvents(googleUrl)
+        return (system + google).sortedWith(compareBy({ !it.allDay }, { it.start }))
+    }
+
+    fun setGoogleIcalUrl(url: String) {
+        store.setGoogleIcalUrl(url)
+        _googleIcalUrl.value = url.trim()
+        refreshCalendar()
     }
 
     fun onCalendarPermissionChanged(granted: Boolean) {
@@ -263,19 +280,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             sb.appendLine("Последние заметки:")
             notes.forEach { sb.appendLine("- ${it.title}") }
         }
-        if (!calendarRepo.hasReadPermission()) {
-            sb.appendLine("Доступ к календарю не разрешён.")
+        val events = _calendarEvents.value
+        if (events.isEmpty()) {
+            sb.appendLine("На сегодня событий в календаре нет.")
         } else {
-            val events = calendarRepo.todayEvents()
-            if (events.isEmpty()) {
-                sb.appendLine("На сегодня событий в календаре нет.")
-            } else {
-                val timeFormat = SimpleDateFormat("HH:mm", Locale("ru", "RU"))
-                sb.appendLine("События календаря на сегодня:")
-                events.forEach { event ->
-                    val time = if (event.allDay) "весь день" else timeFormat.format(Date(event.start))
-                    sb.appendLine("- $time ${event.title}")
-                }
+            val timeFormat = SimpleDateFormat("HH:mm", Locale("ru", "RU"))
+            sb.appendLine("События календаря на сегодня:")
+            events.forEach { event ->
+                val time = if (event.allDay) "весь день" else timeFormat.format(Date(event.start))
+                sb.appendLine("- $time ${event.title}")
             }
         }
         sb.appendLine("Приложение называется «Тезис». Используй только это название.")

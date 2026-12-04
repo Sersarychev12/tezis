@@ -43,6 +43,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -182,6 +183,40 @@ fun SettingsScreen(vm: AppViewModel) {
         }
         TextButton(onClick = { vm.runDigestNow() }) {
             Text("Собрать сводку сейчас")
+        }
+
+        SectionTitle(Icons.Default.Info, "Google Календарь")
+        val googleUrl by vm.googleIcalUrl.collectAsState()
+        var googleDraft by remember { mutableStateOf(googleUrl) }
+        LaunchedEffect(googleUrl) { googleDraft = googleUrl }
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    "Закрытый iCal-адрес",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = googleDraft,
+                    onValueChange = { googleDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 4,
+                    placeholder = { Text("https://calendar.google.com/calendar/ical/…") }
+                )
+                TextButton(onClick = { vm.setGoogleIcalUrl(googleDraft) }) {
+                    Text("Сохранить и синхронизировать")
+                }
+                Text(
+                    "Google Календарь → Настройки → Интеграция календаря → " +
+                        "Закрытый адрес в формате iCal",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         SectionTitle(Icons.Default.PlayArrow, "Голос")

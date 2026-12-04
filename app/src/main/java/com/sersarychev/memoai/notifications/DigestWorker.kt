@@ -3,8 +3,10 @@ package com.sersarychev.memoai.notifications
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.sersarychev.memoai.BuildConfig
 import com.sersarychev.memoai.data.CalendarRepository
 import com.sersarychev.memoai.data.ChatMessage
+import com.sersarychev.memoai.data.GoogleCalendarRepository
 import com.sersarychev.memoai.data.NewsRepository
 import com.sersarychev.memoai.data.ProviderStore
 import com.sersarychev.memoai.data.Repository
@@ -42,7 +44,21 @@ class DigestWorker(
         val overdue = pending.filter { it.triggerAt < now }
         val notes = repo.notes().filter { it.updatedAt >= now - DAY_MILLIS }.take(10)
         val calendarRepo = CalendarRepository(context)
-        val events = if (calendarRepo.hasReadPermission()) calendarRepo.todayEvents() else emptyList()
+        val systemEvents = if (calendarRepo.hasReadPermission()) {
+            calendarRepo.todayEvents()
+        } else {
+            emptyList()
+        }
+        val googleUrl = store.googleIcalUrl().ifBlank { BuildConfig.GOOGLE_ICAL_URL }
+        val googleEvents = if (googleUrl.isBlank()) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.IO) {
+                GoogleCalendarRepository().todayEvents(googleUrl)
+            }
+        }
+        val events = (systemEvents + googleEvents)
+            .sortedWith(compareBy({ !it.allDay }, { it.start }))
         val topicIds = store.newsTopics().toList()
         val news = if (topicIds.isEmpty()) {
             emptyList()

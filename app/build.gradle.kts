@@ -15,6 +15,14 @@ val keystoreProperties = Properties().apply {
 }
 val hasReleaseKeystore = keystorePropertiesFile.exists()
 
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        FileInputStream(file).use { load(it) }
+    }
+}
+val googleIcalUrl = localProperties.getProperty("google.ical.url", "")
+
 android {
     namespace = "com.sersarychev.memoai"
     compileSdk = 35
@@ -25,6 +33,11 @@ android {
         targetSdk = 35
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
+        buildConfigField(
+            "String",
+            "GOOGLE_ICAL_URL",
+            "\"${googleIcalUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+        )
     }
 
     signingConfigs {
